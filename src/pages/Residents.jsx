@@ -18,25 +18,57 @@ export default function Residents() {
   const [name, setName] = useState('');
   const [contact, setContact] = useState('');
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
+
+  const resetForm = () => {
+    setName('');
+    setContact('');
+    setEmail('');
+    setPassword('');
+  };
+
+  const openAddModal = () => {
+    resetForm();
+    setIsModalOpen(true);
+  };
 
   // Handle Add Resident Form Submit
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!name.trim() || !contact.trim() || !email.trim()) {
+    if (!name.trim() || !contact.trim() || !email.trim() || !password) {
       alert('Please fill out all fields.');
       return;
     }
 
-    try {
-      await addResident({ name, contact, email });
+    if (password && password.length < 6) {
+      alert('Password must be at least 6 characters.');
+      return;
+    }
 
-      setName('');
-      setContact('');
-      setEmail('');
+    setIsSaving(true);
+
+    try {
+      await addResident({
+        name: name.trim(),
+        contact: contact.trim(),
+        email: email.trim(),
+        password
+      });
+
+      resetForm();
       setIsModalOpen(false);
     } catch (saveError) {
       alert(saveError.message || 'Unable to save resident.');
+    } finally {
+      setIsSaving(false);
     }
+  };
+
+  const closeModal = () => {
+    if (isSaving) return;
+    setIsModalOpen(false);
+    resetForm();
   };
 
   // Filter residents
@@ -71,7 +103,7 @@ export default function Residents() {
           {/* Add Resident Button */}
           <button 
             className="btn-primary" 
-            onClick={() => setIsModalOpen(true)}
+            onClick={openAddModal}
             style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 18px', borderRadius: '12px' }}
           >
             <UserPlus size={18} />
@@ -145,11 +177,11 @@ export default function Residents() {
 
       {/* Add Resident Modal */}
       {isModalOpen && (
-        <div className="modal-overlay" onClick={() => setIsModalOpen(false)}>
+        <div className="modal-overlay" onClick={closeModal}>
           <div className="modal-content" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h2>Add New Resident</h2>
-              <button className="modal-close" onClick={() => setIsModalOpen(false)}>
+              <button className="modal-close" onClick={closeModal} disabled={isSaving}>
                 <X size={20} />
               </button>
             </div>
@@ -191,12 +223,25 @@ export default function Residents() {
                 />
               </div>
 
+              <div className="form-group">
+                <label className="form-label">Password</label>
+                <input
+                  type="password"
+                  className="form-input"
+                  placeholder="Minimum 6 characters"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  minLength={6}
+                  required
+                />
+              </div>
+
               <div className="modal-actions">
-                <button type="button" className="btn-secondary" onClick={() => setIsModalOpen(false)}>
+                <button type="button" className="btn-secondary" onClick={closeModal} disabled={isSaving}>
                   Cancel
                 </button>
-                <button type="submit" className="btn-primary">
-                  Save Resident
+                <button type="submit" className="btn-primary" disabled={isSaving}>
+                  {isSaving ? 'Creating...' : 'Create Resident'}
                 </button>
               </div>
             </form>

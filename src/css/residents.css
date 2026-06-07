@@ -81,6 +81,13 @@
   background-color: #f1f5f9;
 }
 
+.modal-close:disabled,
+.btn-secondary:disabled,
+.btn-primary:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
 .form-group {
   margin-bottom: 20px;
 }
@@ -104,6 +111,12 @@
 
 .form-input:focus {
   border-color: var(--primary);
+}
+
+.form-input:disabled {
+  background-color: #f8fafc;
+  color: var(--text-muted);
+  cursor: not-allowed;
 }
 
 .modal-actions {

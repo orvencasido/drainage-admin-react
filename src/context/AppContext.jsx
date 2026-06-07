@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { reportPhotosBucket, supabase, isSupabaseConfigured } from '../lib/supabase';
+import { residentAuthClient, supabase, isSupabaseConfigured } from '../lib/supabase';
 import { AppContext } from './app-context';
 
 const REPORTS_TABLE = 'reports';
@@ -197,10 +197,31 @@ export function AppProvider({ children }) {
 
   const addResident = async (newResident) => {
     if (!supabase) throw new Error('Supabase is not configured.');
+    if (!residentAuthClient) throw new Error('Resident auth is not configured.');
+
+    const { data: authData, error: signUpError } = await residentAuthClient.auth.signUp({
+      email: newResident.email,
+      password: newResident.password,
+      options: {
+        data: {
+          name: newResident.name,
+          contact: newResident.contact,
+          contact_no: newResident.contact
+        }
+      }
+    });
+
+    if (signUpError) throw signUpError;
+
+    const authUserId = authData.user?.id;
+    if (!authUserId) {
+      throw new Error('Resident auth account was not created.');
+    }
 
     const { data, error: insertError } = await supabase
       .from(RESIDENTS_TABLE)
       .insert({
+        id: authUserId,
         name: newResident.name,
         contact: newResident.contact,
         email: newResident.email,
@@ -216,8 +237,13 @@ export function AppProvider({ children }) {
   const deleteResident = async (id) => {
     if (!supabase) throw new Error('Supabase is not configured.');
 
-    const { error: deleteError } = await supabase.from(RESIDENTS_TABLE).delete().eq('id', id);
+    const { data, error: deleteError } = await supabase.functions.invoke('delete-resident', {
+      body: { id }
+    });
+
     if (deleteError) throw deleteError;
+    if (data?.error) throw new Error(data.error);
+
     setResidents((prev) => prev.filter((resident) => resident.id !== id));
   };
 
