@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/useApp';
 import '../css/login.css';
 import { User, Lock, Eye, EyeOff } from 'lucide-react';
+import drainageLogo from '../assets/drainage.png';
 
 export default function Login() {
   const [username, setUsername] = useState('');
@@ -37,6 +38,7 @@ export default function Login() {
     <div className="login-container">
       <div className="login-card">
         <div className="login-header">
+          <img src={drainageLogo} alt="Drainage Reporting" className="login-logo" />
           <h1 className="login-title">Admin Login</h1>
           <p className="login-subtitle">Please login to continue</p>
         </div>

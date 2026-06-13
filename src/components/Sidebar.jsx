@@ -1,6 +1,7 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Home, FileText, MapPin, Users, Bell, LogOut } from 'lucide-react';
 import { useApp } from '../context/useApp';
+import drainageLogo from '../assets/drainage.png';
 
 export default function Sidebar() {
   const location = useLocation();
@@ -23,7 +24,8 @@ export default function Sidebar() {
   return (
     <aside className="sidebar">
       <div className="sidebar-brand">
-        Drainage<br />Monitoring System
+        <img src={drainageLogo} alt="Drainage" className="sidebar-logo" />
+        <span>Drainage<br />Monitoring System</span>
       </div>
       
       <nav className="sidebar-menu">
