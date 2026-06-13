@@ -38,6 +38,8 @@ const mapReportFromDb = (report) => {
     mapCoords: report.map_coords || report.mapCoords || null,
     latLngLabel: report.lat_lng_label || report.latLngLabel || report.location || '',
     imageUrl: report.image_url || report.imageUrl || '',
+    latitude: report.latitude ?? report.lat ?? null,
+    longitude: report.longitude ?? report.lng ?? report.lon ?? null,
     createdAt: dateValue
   };
 };

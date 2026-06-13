@@ -1,126 +1,151 @@
-import { useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/useApp';
-import { MapPin as PinIcon } from 'lucide-react';
-import mapBackground from '../assets/map_background.png';
 import '../css/map.css';
+
+// Mauban, Quezon – approximate bounding box and center
+const MAUBAN_CENTER = [14.1927, 121.7305];
+const MAUBAN_BOUNDS = [
+  [14.0900, 121.6400], // SW corner
+  [14.3200, 121.8400], // NE corner
+];
+
+// Status → marker colour
+const STATUS_COLOR = {
+  Resolved: '#10b981',
+  'In Progress': '#f59e0b',
+  Rejected: '#ef4444',
+};
+
+function buildMarkerSvg(color) {
+  return `
+    <svg xmlns="http://www.w3.org/2000/svg" width="32" height="42" viewBox="0 0 32 42">
+      <path d="M16 0C7.163 0 0 7.163 0 16c0 10.667 16 26 16 26S32 26.667 32 16C32 7.163 24.837 0 16 0z"
+        fill="${color}" stroke="white" stroke-width="2"/>
+      <circle cx="16" cy="16" r="6" fill="white" fill-opacity="0.85"/>
+    </svg>`;
+}
 
 export default function MapView() {
   const navigate = useNavigate();
   const { reports } = useApp();
-  const [selectedReport, setSelectedReport] = useState(null);
+  const mapRef = useRef(null);
+  const leafletMapRef = useRef(null);
+  const markersRef = useRef([]);
 
-  // Map label placements
-  const mapLabels = [
-    { text: 'Farm ni Tengklers', x: 58, y: 22, color: '#dcfce7', textColor: '#15803d' },
-    { text: 'Casa Maan', x: 37, y: 61, color: '#f1f5f9', textColor: '#334155' },
-    { text: 'Mauban - Cavinti Rd', x: 56, y: 78, rotate: '-35deg', textColor: '#cbd5e1', isRoad: true },
-    { text: 'Mauban - Cavinti Rd', x: 31, y: 15, rotate: '-35deg', textColor: '#cbd5e1', isRoad: true }
-  ];
+  // Initialise Leaflet once
+  useEffect(() => {
+    // Dynamic import so Leaflet (which touches window/document) loads only client-side
+    let L;
+    let map;
 
-  const getPinColor = (status) => {
-    switch (status) {
-      case 'Resolved': return '#10b981'; // Green
-      case 'In Progress': return '#f59e0b'; // Orange
-      case 'Rejected': return '#ef4444'; // Red
-      default: return '#6b7280';
+    async function init() {
+      L = (await import('leaflet')).default;
+      await import('leaflet/dist/leaflet.css');
+
+      if (leafletMapRef.current) return; // already initialised
+
+      map = L.map(mapRef.current, {
+        center: MAUBAN_CENTER,
+        zoom: 13,
+        minZoom: 11,
+        maxZoom: 18,
+        maxBounds: MAUBAN_BOUNDS,
+        maxBoundsViscosity: 0.9,
+      });
+
+      leafletMapRef.current = map;
+
+      // OpenStreetMap tile layer (free, no key needed)
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution:
+          '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+        maxZoom: 18,
+      }).addTo(map);
+
+      // Municipality label overlay
+      const maubanLabel = L.divIcon({
+        html: `<div class="map-municipality-label">Mauban, Quezon</div>`,
+        className: '',
+        iconAnchor: [60, 12],
+      });
+      L.marker(MAUBAN_CENTER, { icon: maubanLabel, interactive: false }).addTo(map);
     }
-  };
 
-  const handlePinClick = (report, e) => {
-    e.stopPropagation();
-    setSelectedReport(report);
-  };
+    init();
 
-  const handleMapClick = () => {
-    setSelectedReport(null);
-  };
+    return () => {
+      if (leafletMapRef.current) {
+        leafletMapRef.current.remove();
+        leafletMapRef.current = null;
+      }
+    };
+  }, []);
+
+  // Sync report markers whenever reports change
+  useEffect(() => {
+    async function syncMarkers() {
+      const L = (await import('leaflet')).default;
+      const map = leafletMapRef.current;
+      if (!map) return;
+
+      // Clear old markers
+      markersRef.current.forEach((m) => m.remove());
+      markersRef.current = [];
+
+      const geoReports = reports.filter(
+        (r) => r.latitude != null && r.longitude != null
+      );
+
+      geoReports.forEach((report) => {
+        const color = STATUS_COLOR[report.status] ?? '#6b7280';
+
+        const icon = L.divIcon({
+          html: buildMarkerSvg(color),
+          className: 'map-custom-icon',
+          iconSize: [32, 42],
+          iconAnchor: [16, 42],
+          popupAnchor: [0, -44],
+        });
+
+        const marker = L.marker([report.latitude, report.longitude], { icon }).addTo(map);
+
+        const popupHtml = `
+          <div class="lf-popup">
+            <div class="lf-popup-title">${report.issue ?? 'Drainage Issue'}</div>
+            <div class="lf-popup-loc">${report.location ?? ''}</div>
+            <div class="lf-popup-meta">
+              <span class="lf-popup-date">${report.dateSubmitted ?? ''}</span>
+              <span class="lf-status lf-status-${(report.status ?? '').toLowerCase().replace(' ', '')}">${report.status ?? ''}</span>
+            </div>
+            <button class="lf-popup-btn" data-id="${report.displayId ?? report.id}">View details</button>
+          </div>`;
+
+        marker.bindPopup(popupHtml, { maxWidth: 240, className: 'lf-popup-wrapper' });
+
+        // Handle "View details" click via event delegation on the map container
+        marker.on('popupopen', () => {
+          const btn = mapRef.current?.querySelector('.lf-popup-btn');
+          if (btn) {
+            btn.onclick = () => navigate(`/reports?search=${btn.dataset.id}`);
+          }
+        });
+
+        markersRef.current.push(marker);
+      });
+    }
+
+    syncMarkers();
+  }, [reports, navigate]);
 
   return (
-    <div onClick={handleMapClick}>
-      <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-        <div className="map-canvas-container">
-          {/* Satellite Map Backdrop */}
-          <img 
-            src={mapBackground} 
-            alt="Drainage satellite map view" 
-            className="map-background-img" 
-          />
+    <div className="map-page-wrapper">
+      <div className="map-header">
+        <p className="map-page-sub">Showing drainage reports in Mauban, Quezon</p>
+      </div>
 
-          {/* Road and Landmark Labels (styled for realism) */}
-          {mapLabels.map((lbl, idx) => (
-            <div
-              key={idx}
-              style={{
-                position: 'absolute',
-                left: `${lbl.x}%`,
-                top: `${lbl.y}%`,
-                transform: `translate(-50%, -50%) ${lbl.rotate ? `rotate(${lbl.rotate})` : ''}`,
-                fontSize: lbl.isRoad ? '12px' : '13px',
-                fontWeight: '700',
-                color: lbl.textColor,
-                backgroundColor: lbl.color || 'transparent',
-                padding: lbl.color ? '4px 10px' : 0,
-                borderRadius: '8px',
-                pointerEvents: 'none',
-                userSelect: 'none',
-                letterSpacing: lbl.isRoad ? '1px' : '0px',
-                boxShadow: lbl.color ? '0 4px 6px rgba(0,0,0,0.1)' : 'none',
-                textShadow: !lbl.color ? '1px 1px 2px rgba(0,0,0,0.8)' : 'none'
-              }}
-            >
-              {lbl.text}
-            </div>
-          ))}
-
-          {/* Interactive Report Pins */}
-          {reports.filter((report) => report.mapCoords).map((report) => (
-            <div
-              key={report.id}
-              className="map-pin"
-              style={{
-                left: `${report.mapCoords.x}%`,
-                top: `${report.mapCoords.y}%`
-              }}
-              onClick={(e) => handlePinClick(report, e)}
-            >
-              {/* Optional small hover tag */}
-              <div className="map-pin-label">{report.issue}</div>
-
-              <div 
-                className="map-marker"
-                style={{ color: getPinColor(report.status) }}
-              >
-                <PinIcon size={30} fill={getPinColor(report.status)} fillOpacity={0.2} />
-              </div>
-
-              {/* Popup Overlay on active pin */}
-              {selectedReport && selectedReport.id === report.id && (
-                <div className="map-popup" onClick={(e) => e.stopPropagation()}>
-                  <div className="map-popup-title">{report.issue}</div>
-                  <div className="map-popup-loc">{report.latLngLabel || report.location}</div>
-                  
-                  <div className="map-popup-meta">
-                    <span className="map-popup-date">{report.dateSubmitted}</span>
-                    <span 
-                      className={`status-badge ${report.status.toLowerCase().replace(' ', '')}`}
-                      style={{ padding: '2px 8px', fontSize: '10px' }}
-                    >
-                      {report.status}
-                    </span>
-                  </div>
-
-                  <button 
-                    className="map-popup-link"
-                    onClick={() => navigate(`/reports?search=${report.displayId}`)}
-                  >
-                    View details
-                  </button>
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
+      <div className="map-leaflet-card">
+        <div ref={mapRef} className="map-leaflet-container" />
       </div>
     </div>
   );
